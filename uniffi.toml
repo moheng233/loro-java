@@ -1,0 +1,17 @@
+[bindings.kotlin]
+cdylib_name = "loro_ffi"
+package_name = "site.monetx.loro.bindgen"
+
+# 修复生成的 Kotlin 代码中 `LoroValue.List` / `LoroValue.Map`
+# 和 `kotlin.collections.List` / `kotlin.collections.Map` 的名称冲突。
+# UniFFI 生成 sealed class 的子类名会和内置类型冲突，通过 rename 规避。
+[bindings.kotlin.rename]
+"LoroValue.List" = "ValueList"
+"LoroValue.Map" = "ValueMap"
+"Diff.List" = "DiffList"
+"Diff.Map" = "DiffMap"
+# `import` 在 Java 中是关键字，无法直接从 Java 调用 -> 重命名为 importUpdate
+"LoroDoc.import" = "importUpdate"
+"LoroDoc.importWith" = "importUpdateWith"
+"LoroDoc.importBatch" = "importBatch"
+"LoroDoc.importJsonUpdates" = "importJsonUpdates"

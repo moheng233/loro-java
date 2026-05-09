@@ -1,0 +1,141 @@
+plugins {
+    id 'java-library'
+    id 'org.jetbrains.kotlin.jvm' version '2.0.21'
+    id 'maven-publish'
+    id 'idea'
+}
+
+group = 'site.monetx.loro'
+version = '1.0.0'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+kotlin {
+    jvmToolchain(21)
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // JNA — UniFFI Kotlin 绑定运行时需要 JNA 加载 native library
+    api "net.java.dev.jna:jna:5.14.0"
+
+    // Kotlin stdlib — 生成的 Kotlin 绑定依赖
+    api "org.jetbrains.kotlin:kotlin-stdlib"
+
+    // Kotlin coroutines — UniFFI async 支持需要（可选，按需启用）
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1"
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// 路径常量（配置阶段求值，避免 execution-time 引用 project）
+// ═══════════════════════════════════════════════════════════════════
+def loroFfiDir = layout.projectDirectory.dir("loro-ffi")
+def loroFfiTargetReleaseDir = loroFfiDir.dir("target/release")
+def uniffiOutDir = layout.buildDirectory.dir("generated/sources/uniffi")
+def nativeResourcesDir = layout.buildDirectory.dir("resources/main/natives")
+
+// ═══════════════════════════════════════════════════════════════════
+// UniFFI Kotlin 绑定生成任务
+// ═══════════════════════════════════════════════════════════════════
+tasks.register('generateLoroBindings', Exec) {
+    description = '通过 loro-ffi 内置的 uniffi-bindgen 生成 Kotlin 绑定'
+    group = 'loro'
+
+    dependsOn 'cargoBuildRelease'
+
+    workingDir = loroFfiDir
+
+    commandLine 'cargo', 'run', '--release', '--bin', 'uniffi-bindgen',
+        '-F', 'cli,uniffi/cli', '--',
+        'generate',
+        '--library', loroFfiTargetReleaseDir.file("libloro_ffi.rlib").asFile.absolutePath,
+        '--language', 'kotlin',
+        '--out-dir', uniffiOutDir.get().asFile.absolutePath
+
+    onlyIf {
+        loroFfiDir.file("Cargo.toml").asFile.exists()
+    }
+
+    outputs.dir(uniffiOutDir)
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// 编译 Rust native library (release) — 同时服务于绑定生成和运行时加载
+// ═══════════════════════════════════════════════════════════════════
+tasks.register('cargoBuildRelease', Exec) {
+    description = '编译 loro-ffi Rust 原生库 (release)'
+    group = 'loro'
+
+    workingDir = loroFfiDir
+    commandLine 'cargo', 'build', '--lib', '--release',
+        '--config', 'lib.crate-type=\'[\"cdylib\", \"rlib\"]\''
+
+    onlyIf {
+        loroFfiDir.file("Cargo.toml").asFile.exists()
+    }
+}
+
+// 将 native library 复制到 resource 目录，以便运行时加载
+tasks.register('copyNativeLibs', Copy) {
+    description = '复制编译好的 native library 到 resources'
+    group = 'loro'
+    dependsOn 'cargoBuildRelease'
+
+    from(loroFfiTargetReleaseDir) {
+        include '*.dll', '*.so', '*.dylib'
+    }
+    into nativeResourcesDir
+
+    onlyIf {
+        loroFfiTargetReleaseDir.asFile.exists()
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// 编译顺序 & source set
+// ═══════════════════════════════════════════════════════════════════
+
+// Kotlin 编译前先生成绑定（如果生成任务执行过）
+tasks.named('compileKotlin').configure {
+    dependsOn 'generateLoroBindings'
+}
+
+// Java 编译前确保 Kotlin 类已可用
+tasks.named('compileJava').configure {
+    dependsOn 'compileKotlin'
+}
+
+// 让 processResources 依赖 copyNativeLibs（仅在 native library 已构建时）
+tasks.named('processResources').configure {
+    if (loroFfiTargetReleaseDir.asFile.exists()) {
+        dependsOn 'copyNativeLibs'
+    }
+}
+
+sourceSets {
+    main {
+        kotlin {
+            // 手写的 Kotlin 桥接代码
+            srcDir 'src/main/kotlin'
+            // UniFFI 生成的 Kotlin 绑定
+            srcDir uniffiOutDir
+        }
+    }
+}
+
+idea {
+    module {
+        generatedSourceDirs += uniffiOutDir.get().asFile
+    }
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+        }
+    }
+}

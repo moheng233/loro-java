@@ -1,0 +1,6 @@
+[submodule "loro-java/loro-ffi"]
+	path = loro-java/loro-ffi
+	url = https://github.com/loro-dev/loro-ffi.git
+[submodule "loro-ffi"]
+	path = loro-ffi
+	url = https://github.com/loro-dev/loro-ffi.git
