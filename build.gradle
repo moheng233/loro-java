@@ -32,6 +32,7 @@ dependencies {
 // ═══════════════════════════════════════════════════════════════════
 // 路径常量（配置阶段求值，避免 execution-time 引用 project）
 // ═══════════════════════════════════════════════════════════════════
+def uniFfiConfig = layout.projectDirectory.file("uniffi.toml")
 def loroFfiDir = layout.projectDirectory.dir("loro-ffi")
 def loroFfiTargetReleaseDir = loroFfiDir.dir("target/release")
 def uniffiOutDir = layout.buildDirectory.dir("generated/sources/uniffi")
@@ -53,7 +54,8 @@ tasks.register('generateLoroBindings', Exec) {
         'generate',
         '--library', loroFfiTargetReleaseDir.file("libloro_ffi.rlib").asFile.absolutePath,
         '--language', 'kotlin',
-        '--out-dir', uniffiOutDir.get().asFile.absolutePath
+        '--out-dir', uniffiOutDir.get().asFile.absolutePath,
+        '--config', uniFfiConfig.getAsFile().absolutePath
 
     onlyIf {
         loroFfiDir.file("Cargo.toml").asFile.exists()

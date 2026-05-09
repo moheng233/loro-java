@@ -1,9 +1,11 @@
 package site.monetx.loro;
 
 import java.util.Objects;
-import loro.ContainerId;
-import loro.ContainerIdLike;
-import loro.ContainerType;
+
+import org.jetbrains.annotations.NotNull;
+import site.monetx.loro.bindgen.ContainerId;
+import site.monetx.loro.bindgen.ContainerIdLike;
+import site.monetx.loro.bindgen.ContainerType;
 
 /**
  * 字符串 → ContainerIdLike 适配器。
@@ -21,7 +23,7 @@ public final class RootContainerId implements ContainerIdLike {
     }
 
     @Override
-    public ContainerId asContainerId(ContainerType ty) {
+    public @NotNull ContainerId asContainerId(@NotNull ContainerType ty) {
         return new ContainerId.Root(rootName.toLowerCase(), ty);
     }
 
